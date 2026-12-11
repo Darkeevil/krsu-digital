@@ -1,4 +1,4 @@
-# KRSU Digital demo — production image (next start). Build: docker build -t krsu-digital .
+# KRSU alumni form demo — production image (next start). Build: docker build -t krsu-digital .
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -13,8 +13,8 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine AS run
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 DEMO_STATE_PATH=/app/data/demo-state.json
-RUN addgroup -S app && adduser -S app -G app && mkdir -p /app/data && chown app:app /app/data
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000
+RUN addgroup -S app && adduser -S app -G app
 COPY --from=build --chown=app:app /app/.next ./.next
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json /app/next.config.ts ./

@@ -1,4 +1,4 @@
-# Render Blueprint: demo concept (ephemeral JSON store, resets on redeploy)
+# Render Blueprint: alumni form demo (nothing is stored)
 services:
   - type: web
     name: krsu-digital
@@ -10,5 +10,3 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: SESSION_SECRET
-        generateValue: true

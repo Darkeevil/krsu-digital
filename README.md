@@ -1,50 +1,25 @@
-# KRSU Digital University & KRSU Alumni — демонстрационная концепция
+# Ассоциация выпускников КРСУ — 5 вариантов анкеты (демо)
 
-> **Демонстрационная концепция. Не является официальным сайтом КРСУ.**
-> Независимый интерактивный Proof of Concept редизайна сайта КРСУ им. Б.Н. Ельцина с приоритетным модулем
-> Ассоциации выпускников. Реальные заявки не собираются, платежи не принимаются, университетские системы не подключены.
+Копия страницы https://www.krsu.kg/molodezh/associaciya-vypusknikov/ с пятью вариантами формы вступления по ТЗ:
+поля разбиты на блоки «Личные данные / Образование / Профессиональная деятельность», год, факультет и специальность выбираются из списков.
 
-## Быстрый старт
-
-```bash
-npm ci
-cp .env.example .env.local      # задайте SESSION_SECRET (16+ символов)
-npm run dev                     # http://localhost:3000
-```
-
-Production-сборка и проверка:
-
-```bash
-npm run build && npm start      # prod-сервер на :3000
-npm run typecheck && npm run lint && npm test   # tsc, eslint, vitest (32 теста)
-npx playwright install chromium && npm run e2e  # e2e (11 сценариев, нужен запущенный build)
-```
-
-Docker (приложение + PostgreSQL с целевой схемой): `SESSION_SECRET=… docker compose up --build`.
-
-## Демо-доступ
-
-Откройте `/presentation` или `/login` и выберите роль — паролей нет (демо-сессия, подписанная HMAC).
-Роли: Выпускник, Студент, Наставник, Работодатель, Администратор (super_admin), Менеджер Ассоциации, Редактор института.
-Сброс демо-данных: `/presentation` → «Сбросить демо» (право `demo.reset`).
-
-## Что внутри
-
-| Область | Где |
+| Вкладка | Вариант |
 |---|---|
-| Публичный портал, приёмная кампания, каталог программ, наука, международная деятельность, медиацентр, мероприятия | `src/app/*` |
-| KRSU Alumni: анкета (5 шагов), верификация, справочник, карта, клубы, наставничество, Career Hub, истории, Alumni ID (DEMO), фонд, кабинет | `src/app/alumni/*` |
-| Админ-панель / CMS / RBAC (15 ролей) | `src/app/admin/*`, `src/lib/rbac.ts` |
-| API (route handlers, zod, CSRF-проверка, rate limit) | `src/app/api/*`, `docs/openapi.yaml` |
-| Схема PostgreSQL, RLS | `db/migrations/*.sql` |
-| Документация | `docs/` (начните с [HANDOVER](docs/HANDOVER.md) и [PROJECT_STATUS](docs/PROJECT_STATUS.md)) |
+| `/v/1` | По ТЗ: одна карточка, три пронумерованных блока |
+| `/v/2` | Пошагово: мастер из трёх шагов с прогрессом |
+| `/v/3` | С преимуществами: «зачем вступать» и соцсети слева, форма справа |
+| `/v/4` | Минимализм: подчёркнутые поля, крупные номера блоков |
+| `/v/5` | Всплывающее окно: короткое приглашение, анкета в окне (на телефоне — снизу) |
 
-## Стек
+Демо: данные проверяются в браузере и **никуда не отправляются и не сохраняются**. Сайт закрыт от индексации.
+Прежний концепт полного портала сохранён в git-теге `portal-v1`.
 
-Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS 4 · zod · qrcode · lucide-react · Vitest · Playwright.
-Хранилище демо — JSON-файл (`DEMO_STATE_PATH`); целевое — PostgreSQL 16+ (`db/migrations`).
+```bash
+npm install
+npm run dev      # http://localhost:3000
+npm test         # проверка валидации формы
+npm run build && npm start
+```
 
-## Ограничения
-
-Полный список — в [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md#известные-ограничения). Главное: это не официальный сайт,
-переводы ky/en — черновые, фото и логотип университета не используются, Lighthouse не измерялся.
+Деплой: Render Blueprint (`render.yaml`), Node 22.
+Логика формы — `src/lib/alumniForm.ts`, варианты — `src/components/form/variants.tsx`, копия страницы — `src/components/KrsuPage.tsx`.

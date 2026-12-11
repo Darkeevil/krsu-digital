@@ -1,4 +1,4 @@
-import { Container, LinkButton } from "@/components/ui";
+import Link from "next/link";
 export default function NotFound() {
-  return <Container className="py-24"><p className="t-eyebrow">Ошибка 404</p><h1 className="t-h1 mt-3">Страница не найдена</h1><p className="mt-4 max-w-xl text-muted">Возможно, адрес изменился при переходе на новую структуру сайта. Воспользуйтесь поиском или картой сайта.</p><div className="mt-8 flex gap-3"><LinkButton href="/">На главную</LinkButton><LinkButton href="/site-map" variant="secondary">Карта сайта</LinkButton></div></Container>;
+  return <main className="mx-auto max-w-xl px-6 py-24 text-ink"><h1 className="text-3xl font-bold">Страница не найдена</h1><p className="mt-3">В демо есть только 5 вариантов формы.</p><Link href="/v/1" className="mt-6 inline-block rounded-full bg-krsu-blue px-6 py-3 font-semibold text-white">К варианту 1</Link></main>;
 }
