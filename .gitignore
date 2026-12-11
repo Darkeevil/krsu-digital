@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# demo state
+/data/
+tests/.state.json
+
+# playwright
+/test-results/
+/playwright-report/
+!.env.example

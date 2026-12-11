@@ -1,0 +1,14 @@
+# Render Blueprint: demo concept (ephemeral JSON store, resets on redeploy)
+services:
+  - type: web
+    name: krsu-digital
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SESSION_SECRET
+        generateValue: true

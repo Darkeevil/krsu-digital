@@ -1,0 +1,229 @@
+openapi: 3.1.0
+info:
+  title: KRSU Digital — demo API
+  version: 0.1.0
+  description: >
+    Демонстрационная концепция. Не является официальным API КРСУ. Все мутации требуют same-origin
+    (Origin-проверка), лимит 30 мутаций/мин на IP. Ошибки: {"error": string, "issues"?: array}.
+servers: [{ url: http://localhost:3000/api }]
+components:
+  securitySchemes:
+    demoSession: { type: apiKey, in: cookie, name: krsu_demo_session }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: string }, issues: { type: array, items: { type: object } } }
+    Ok: { type: object, properties: { ok: { type: boolean } } }
+    ApplicationInput:
+      type: object
+      required: [name, phone, email, year, unit, program, company, consent]
+      properties:
+        name: { type: string, minLength: 5, maxLength: 120 }
+        phone: { type: string, pattern: '^\+?[0-9 ()-]{7,20}$' }
+        email: { type: string, format: email }
+        year: { type: integer, minimum: 1995, maximum: 2026 }
+        unit: { type: string, description: "id подразделения (poly, vygotsky, med, socio, college, miido, mba, …)" }
+        program: { type: string }
+        company: { type: string }
+        extra: { type: string, maxLength: 1000 }
+        consent: { const: true }
+        visibility: { enum: [community, hidden], default: community }
+        country: { type: string }
+        city: { type: string }
+        position: { type: string }
+        industry: { type: string }
+        skills: { type: string }
+        interests: { type: string }
+        mentor: { type: boolean }
+        events: { type: boolean }
+        support: { type: boolean }
+    DirectoryEntry:
+      type: object
+      description: Проекция без email, телефона и исходных company/city; поиск не учитывает скрытые поля.
+      properties:
+        id: { type: string }
+        name: { type: string }
+        year: { type: integer }
+        unit: { type: string }
+        program: { type: string }
+        role: { type: string }
+        shownCompany: { type: [string, "null"], description: "null, если владелец скрыл" }
+        shownCity: { type: [string, "null"] }
+        country: { type: string }
+        industry: { type: string }
+        skills: { type: array, items: { type: string } }
+        mentor: { type: boolean }
+  responses:
+    E400: { description: Ошибка валидации, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E401: { description: Требуется вход, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E403: { description: Нет права или чужой Origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E404: { description: Не найдено, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    E429: { description: Лимит запросов, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+paths:
+  /search:
+    get:
+      summary: Глобальный поиск по публичным материалам
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 50, default: 10 } }
+      responses:
+        '200': { description: Результаты, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { type: object, properties: { type: { type: string }, title: { type: string }, href: { type: string }, text: { type: string } } } } } } } } }
+  /assistant:
+    get:
+      summary: Ответ помощника по базе знаний (без внешнего ИИ)
+      parameters: [{ name: q, in: query, required: true, schema: { type: string, maxLength: 300 } }]
+      responses: { '200': { description: Ответ со ссылками на источники } }
+  /analytics:
+    post:
+      summary: Агрегированный счётчик события (после согласия)
+      requestBody: { content: { application/json: { schema: { type: object, required: [event], properties: { event: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/E400' } }
+  /demo/login:
+    post:
+      summary: Демо-вход по роли (DEMO_MODE)
+      requestBody: { content: { application/json: { schema: { type: object, required: [id], properties: { id: { enum: [u-alumni, u-student, u-mentor, u-employer, u-admin, u-alumni-mgr, u-faculty] } } } } } }
+      responses: { '200': { description: Сессия установлена (Set-Cookie) }, '403': { $ref: '#/components/responses/E403' } }
+  /demo/logout:
+    post: { summary: Выход, responses: { '200': { description: OK } } }
+  /demo/reset:
+    post: { summary: Сброс демо-данных, security: [{ demoSession: [] }], responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/E401' }, '403': { $ref: '#/components/responses/E403' } } }
+  /alumni/applications:
+    post:
+      summary: Анкета выпускника (статус submitted)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationInput' } } } }
+      responses: { '201': { description: Создано, content: { application/json: { schema: { type: object, properties: { id: { type: string }, status: { const: submitted } } } } } }, '400': { $ref: '#/components/responses/E400' }, '429': { $ref: '#/components/responses/E429' } }
+  /alumni/applications/{id}:
+    patch:
+      summary: Верификация заявки (alumni.applications)
+      security: [{ demoSession: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [action], properties: { action: { enum: [review, clarify, approve, reject, comment] }, comment: { type: string, maxLength: 1000 } } } } } }
+      responses: { '200': { description: Обновлено }, '403': { $ref: '#/components/responses/E403' }, '404': { $ref: '#/components/responses/E404' } }
+  /directory:
+    get:
+      summary: Справочник выпускников (alumni.directory)
+      security: [{ demoSession: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: year, in: query, schema: { type: string } }
+        - { name: unit, in: query, schema: { type: string } }
+        - { name: country, in: query, schema: { type: string } }
+        - { name: industry, in: query, schema: { type: string } }
+        - { name: skill, in: query, schema: { type: string } }
+        - { name: mentor, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Страница (12 записей), content: { application/json: { schema: { type: object, properties: { total: { type: integer }, page: { type: integer }, pages: { type: integer }, items: { type: array, items: { $ref: '#/components/schemas/DirectoryEntry' } } } } } } }
+        '401': { $ref: '#/components/responses/E401' }
+        '403': { $ref: '#/components/responses/E403' }
+  /connections:
+    post:
+      summary: Запрос на знакомство (лимит 10 в сутки)
+      security: [{ demoSession: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [to, message], properties: { to: { type: string }, message: { type: string, minLength: 10, maxLength: 500 } } } } } }
+      responses: { '201': { description: Создано }, '409': { description: Уже отправлен }, '429': { $ref: '#/components/responses/E429' } }
+  /connections/{id}:
+    patch:
+      summary: Ответ на запрос
+      security: [{ demoSession: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { status: { enum: [accepted, declined] } } } } } }
+      responses: { '200': { description: OK } }
+  /clubs/{slug}/join:
+    post:
+      summary: Заявка в клуб
+      security: [{ demoSession: [] }]
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses: { '201': { description: Создано }, '409': { description: Уже подана } }
+  /mentorship:
+    post:
+      summary: Запрос наставнику
+      security: [{ demoSession: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [mentorId, goal, format], properties: { mentorId: { type: string }, goal: { type: string, minLength: 10, maxLength: 600 }, format: { type: string } } } } } }
+      responses: { '201': { description: Создано }, '409': { description: Наставник недоступен или лимит } }
+  /mentorship/{id}:
+    patch:
+      summary: Жизненный цикл запроса
+      security: [{ demoSession: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [action], properties: { action: { enum: [accept, decline, done, feedback, report] }, text: { type: string, maxLength: 600 } } } } } }
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/E403' } }
+  /mentorship/settings:
+    post:
+      summary: Доступность наставника
+      security: [{ demoSession: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { available: { type: boolean }, capacity: { type: integer, minimum: 0, maximum: 10 } } } } } }
+      responses: { '200': { description: OK } }
+  /vacancies:
+    post:
+      summary: Новая вакансия (на модерацию)
+      security: [{ demoSession: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, city, format, type, requirements, description, deadline, apply]
+              properties:
+                title: { type: string }
+                city: { type: string }
+                format: { enum: [Офис, Удалённо, Гибрид] }
+                type: { enum: [Полная занятость, Стажировка, Практика, Частичная] }
+                salary: { type: string }
+                requirements: { type: string }
+                description: { type: string, minLength: 20 }
+                deadline: { type: string, format: date }
+                apply: { type: string }
+      responses: { '201': { description: 'Создано: {slug, status: moderation}' } }
+  /vacancies/{slug}:
+    patch:
+      summary: Модерация вакансии
+      security: [{ demoSession: [] }]
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { status: { enum: [published, rejected, moderation] } } } } } }
+      responses: { '200': { description: OK } }
+  /events/{slug}/register:
+    parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Регистрация (или лист ожидания)
+      security: [{ demoSession: [] }]
+      responses: { '200': { description: '{status: registered|waitlist}' } }
+    delete:
+      summary: Отмена участия (первый из листа ожидания получает место)
+      security: [{ demoSession: [] }]
+      responses: { '200': { description: OK } }
+  /events/{slug}/ics:
+    get:
+      summary: Файл iCalendar
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: text/calendar } }
+  /submissions:
+    post:
+      summary: Обращение или история (на модерацию)
+      requestBody: { content: { application/json: { schema: { type: object, required: [kind, data, consent], properties: { kind: { enum: [story, contact, consultation] }, data: { type: object, additionalProperties: { type: string, maxLength: 4000 } }, consent: { const: true } } } } } }
+      responses: { '201': { description: Создано } }
+  /privacy:
+    post:
+      summary: Настройки приватности профиля
+      security: [{ demoSession: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { visible: { type: boolean }, email: { type: boolean }, phone: { type: boolean }, company: { type: boolean }, city: { type: boolean } } } } } }
+      responses: { '200': { description: OK } }
+  /account:
+    delete:
+      summary: Удаление аккаунта и связанных демо-данных
+      security: [{ demoSession: [] }]
+      responses: { '200': { description: OK } }
+  /admin/cms:
+    post:
+      summary: Статистика главной, порядок и видимость блоков
+      security: [{ demoSession: [] }]
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/E403' } }
+  /admin/news/{slug}:
+    post:
+      summary: Правка новости / статус / восстановление версии
+      security: [{ demoSession: [] }]
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { title: { type: string }, status: { type: string }, restore: { type: integer } } } } } }
+      responses: { '200': { description: OK } }

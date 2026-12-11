@@ -1,0 +1,9 @@
+node_modules
+.next
+data
+test-results
+playwright-report
+tests/.state.json
+.env*
+!.env.example
+*.tsbuildinfo
