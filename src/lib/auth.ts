@@ -51,7 +51,9 @@ export function handler<T extends unknown[]>(fn: (req: Request, ...rest: T) => P
     try {
       if (req.method !== "GET") {
         const origin = req.headers.get("origin");
-        if (origin && new URL(origin).host !== new URL(req.url).host) throw new HttpError(403, "Недопустимый источник запроса");
+        // Behind a proxy (Render) req.url carries the internal host; the browser-visible one is in x-forwarded-host/host.
+        const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host;
+        if (origin && new URL(origin).host !== host) throw new HttpError(403, "Недопустимый источник запроса");
         if (!rateLimit(req)) throw new HttpError(429, "Слишком много запросов. Повторите позже.");
       }
       return await fn(req, ...rest);
