@@ -1,12 +1,14 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { EMPTY, FACULTIES, OTHER, YEARS, formatPhone, validate, type Errors, type Field, type FormData } from "@/lib/alumniForm";
+import { EMPTY, FACULTIES, OTHER, RECORD, TUNDUK_URL, YEARS, formatPhone, validate, type Errors, type Field, type FormData } from "@/lib/alumniForm";
 
-/** Form state for one variant. Nothing leaves the browser: this is a design demo. */
-export function useAlumniForm() {
+/** Form state for one variant; `submit` posts to /api/apply, which forwards to the Telegram bot. */
+export function useAlumniForm(variant: number) {
   const [d, setD] = useState<FormData>(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [done, setDone] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
   const errors: Errors = validate(d);
   const shown: Errors = Object.fromEntries(Object.entries(errors).filter(([k]) => touched[k as Field]));
 
@@ -26,9 +28,18 @@ export function useAlumniForm() {
     if (bad) document.getElementById(`${scope}-${bad}`)?.focus();
     return !bad;
   };
-  const submit = (scope: string) => { if (check(Object.keys(EMPTY) as Field[], scope)) setDone(true); };
+  const submit = async (scope: string) => {
+    if (sending || !check(Object.keys(EMPTY) as Field[], scope)) return;
+    setSending(true); setSendError("");
+    try {
+      const r = await fetch("/api/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...d, variant }) });
+      if (r.ok) setDone(true);
+      else setSendError((await r.json().catch(() => null))?.error ?? "Не удалось отправить анкету. Попробуйте ещё раз.");
+    } catch { setSendError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз."); }
+    finally { setSending(false); }
+  };
   const reset = () => { setD(EMPTY); setTouched({}); setDone(false); };
-  return { d, set, blur, errors: shown, check, submit, done, reset };
+  return { d, set, blur, errors: shown, check, submit, done, reset, sending, sendError };
 }
 export type FormApi = ReturnType<typeof useAlumniForm>;
 
@@ -37,7 +48,7 @@ export type Skin = { label: string; control: string; error: string; hint?: strin
 const LABELS: Record<Field, string> = {
   fio: "Фамилия, имя, отчество", phone: "Номер телефона", email: "Электронная почта",
   year: "Год выпуска", faculty: "Факультет / институт", specialty: "Специальность / направление", specialtyOther: "Факультет и специальность",
-  org: "Организация, в которой вы работаете", about: "Дополнительная информация", consent: "",
+  org: "Организация, в которой вы работаете", about: "Дополнительная информация", record: "Имеется ли у вас судимость?", consentRecord: "", consent: "",
 };
 
 /** Renders the given fields with a variant's skin. `scope` keeps ids unique per variant. */
@@ -45,7 +56,7 @@ export function Fields({ f, fields, skin, scope, cols = 1 }: { f: FormApi; field
   const { d } = f;
   const free = d.faculty === OTHER || d.specialty === OTHER;
   const visible = fields.filter((k) => (k === "specialty" ? d.faculty !== OTHER : k === "specialtyOther" ? free : true));
-  const wide: Field[] = ["fio", "specialty", "specialtyOther", "org", "about", "consent"];
+  const wide: Field[] = ["fio", "specialty", "specialtyOther", "org", "about", "record", "consentRecord", "consent"];
   return (
     <div className={cols === 2 ? "grid gap-x-6 gap-y-5 sm:grid-cols-2" : "grid gap-5"}>
       {visible.map((k) => {
@@ -63,12 +74,34 @@ export function Fields({ f, fields, skin, scope, cols = 1 }: { f: FormApi; field
           );
         } else if (k === "about") {
           control = <textarea {...common} rows={3} value={d.about} onChange={(e) => f.set("about", e.target.value)} placeholder="Расскажите о себе, если хотите: должность, опыт, чем готовы помочь студентам" className={`${skin.control} resize-y`} />;
-        } else if (k === "consent") {
+        } else if (k === "record") {
+          return (
+            <fieldset key={k} className={cols === 2 ? "sm:col-span-2" : ""} aria-describedby={err ? errId : undefined}>
+              <legend className={skin.label}>{LABELS.record}<span aria-hidden className="text-krsu-blue"> *</span></legend>
+              <div className="flex flex-wrap gap-2.5">
+                {RECORD.map((v) => (
+                  <label key={v} className={`flex h-11 min-w-24 cursor-pointer items-center justify-center gap-2 rounded-full border-2 px-5 text-base font-semibold transition has-[:checked]:border-krsu-blue has-[:checked]:bg-krsu-blue has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-krsu-blue ${err ? "border-red-600" : "border-black/15"}`}>
+                    <input type="radio" name={id} value={v} checked={d.record === v} onChange={() => { f.set("record", v); f.blur("record"); }} className="sr-only" id={v === RECORD[0] ? id : undefined} />{v}
+                  </label>
+                ))}
+              </div>
+              {err && <p id={errId} className={skin.error}>{err}</p>}
+              <p className="mt-3 text-sm leading-snug text-ink/70">
+                Справку о несудимости можно получить онлайн на госпортале «Түндүк»: войдите в личный кабинет и оформите заявку МВД.
+              </p>
+              <a href={TUNDUK_URL} target="_blank" rel="noreferrer" className="mt-2.5 inline-flex h-11 items-center gap-2 rounded-full bg-[#00a19a] px-5 text-sm font-bold text-white transition hover:bg-[#008a84]">
+                Получить справку в «Түндүк» <span aria-hidden>↗</span>
+              </a>
+            </fieldset>
+          );
+        } else if (k === "consent" || k === "consentRecord") {
           return (
             <div key={k} className={cols === 2 ? "sm:col-span-2" : ""}>
               <label className={`flex cursor-pointer items-start gap-3 text-sm leading-snug ${skin.check ?? ""}`}>
-                <input {...common} type="checkbox" checked={d.consent} onChange={(e) => { f.set("consent", e.target.checked); f.blur("consent"); }} className="mt-0.5 size-5 shrink-0 accent-krsu-blue" />
-                <span>Я принимаю и подтверждаю, что ознакомлен(а) и согласен(на) с <a href="https://www.krsu.kg/" target="_blank" rel="noreferrer" className="underline underline-offset-2">политикой конфиденциальности</a></span>
+                <input {...common} type="checkbox" checked={d[k]} onChange={(e) => { f.set(k, e.target.checked); f.blur(k); }} className="mt-0.5 size-5 shrink-0 accent-krsu-blue" />
+                {k === "consent"
+                  ? <span>Я согласен(на) на обработку моих персональных данных Ассоциацией выпускников КРСУ и подтверждаю, что ознакомлен(а) с <a href="https://www.krsu.kg/" target="_blank" rel="noreferrer" className="underline underline-offset-2">политикой конфиденциальности</a></span>
+                  : <span>Я согласен(на) на обработку сведений о наличии или отсутствии у меня судимости Ассоциацией выпускников КРСУ</span>}
               </label>
               {err && <p id={errId} className={skin.error}>{err}</p>}
             </div>
@@ -99,11 +132,16 @@ export function Success({ f, className = "" }: { f: FormApi; className?: string 
       </div>
       <h3 className="mt-5 text-2xl font-bold text-ink">Спасибо, {f.d.fio.trim().split(/\s+/)[1] ?? f.d.fio.trim()}!</h3>
       <p className="mx-auto mt-2 max-w-md text-ink/75">Ваша анкета принята. Добро пожаловать в сообщество выпускников КРСУ — новости Ассоциации ждут вас в WhatsApp и Telegram.</p>
-      <p className="mx-auto mt-3 max-w-md text-xs text-ink/50">Демо: данные никуда не отправлены и не сохранены.</p>
       <button type="button" onClick={f.reset} className="mt-6 rounded-full border border-krsu-blue px-6 py-2.5 text-sm font-semibold text-krsu-blue hover:bg-krsu-blue/5">Заполнить ещё раз</button>
     </div>
   );
 }
+
+/** Submit button label and send error, shared by all variants. */
+export function SendError({ f }: { f: FormApi }) {
+  return f.sendError ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{f.sendError}</p> : null;
+}
+export const sendLabel = (f: FormApi, label: string) => (f.sending ? "Отправляем…" : label);
 
 export const SOCIAL = [
   { name: "WhatsApp", sub: "Чат выпускников", href: "https://chat.whatsapp.com/KZifIIOHVIKL46iAPH5XnC", color: "#25D366", path: "M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.3 0 .5l-.3.5-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.1.1.6-.1 1.2Z" },
