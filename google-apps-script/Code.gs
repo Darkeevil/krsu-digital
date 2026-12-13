@@ -47,7 +47,7 @@ function doPost(e) {
     const note = (t) => sh.getRange(r, head.indexOf(STATUS) + 1).setValue(`Администратору (${adminEmail_() || "адрес не задан"}): ${t} ${now_()}`);
 
     const admin = adminEmail_();
-    if (!admin) note("ADMIN_EMAIL не задан в Render, письмо не отправлено");
+    if (!admin) note("ADMIN_EMAIL не задан в настройках сайта, письмо не отправлено");
     else {
       try { // the row is saved; a mail error must not make the site resend it
         const rows = Object.keys(p.fields).map((k) => `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top">${esc_(k)}</td><td style="padding:4px 0">${esc_(p.fields[k]) || "—"}</td></tr>`).join("");
