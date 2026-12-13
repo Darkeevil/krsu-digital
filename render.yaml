@@ -1,4 +1,4 @@
-# Render Blueprint. Applications go to the Telegram bot; set the two secrets in Render → Environment.
+# Render Blueprint. Applications go to the Google Sheet script and/or the Telegram bot; set the secrets in Render → Environment.
 services:
   - type: web
     name: krsu-digital
@@ -10,6 +10,10 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: GOOGLE_SCRIPT_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID

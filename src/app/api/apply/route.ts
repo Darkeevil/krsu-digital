@@ -1,4 +1,5 @@
 import { sanitize, validate } from "@/lib/alumniForm";
+import { addToSheet, sheetConfigured } from "@/lib/sheets";
 import { addApplication, configured } from "@/lib/telegram";
 
 // shortcut: in-memory per-IP limit, resets on restart and trusts Render's X-Forwarded-For; enough for one instance.
@@ -21,10 +22,14 @@ export async function POST(req: Request) {
   const form = sanitize(raw);
   const errors = validate(form);
   if (Object.keys(errors).length) return fail(400, Object.values(errors)[0]!);
-  if (!configured()) return fail(503, "Приём заявок временно не настроен. Попробуйте позже.");
+  const sheet = sheetConfigured(), bot = configured();
+  if (!sheet && !bot) return fail(503, "Приём заявок временно не настроен. Попробуйте позже.");
+  const variant = Math.min(5, Math.max(1, Number(raw.variant) || 1));
   try {
-    const app = await addApplication(form, Math.min(5, Math.max(1, Number(raw.variant) || 1)));
-    return Response.json({ ok: true, id: app.id });
+    if (!sheet) return Response.json({ ok: true, id: (await addApplication(form, variant)).id });
+    const id = await addToSheet(form, variant); // the Google Sheet is the main base; the bot only echoes it
+    if (bot) addApplication(form, variant).catch((e) => console.error("telegram:", (e as Error).message));
+    return Response.json({ ok: true, id });
   } catch (e) {
     console.error("apply:", (e as Error).message);
     return fail(502, "Не удалось отправить анкету. Попробуйте ещё раз через минуту.");
