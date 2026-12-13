@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 // Copy of krsu.kg/molodezh/associaciya-vypusknikov/ (text as published). Only the form block differs per variant.
-export const VARIANT_NAMES = ["По ТЗ", "Пошагово", "С преимуществами", "Минимализм", "Всплывающее окно"];
+export const VARIANT_NAMES = ["По ТЗ", "С прогрессом", "С преимуществами", "Боковая панель", "Всплывающее окно"];
 
 function DemoBar({ n }: { n: number }) {
   return (

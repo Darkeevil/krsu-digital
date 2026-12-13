@@ -25,7 +25,7 @@ async function fakeFetch(url: string, init?: RequestInit) {
   throw new Error("unexpected " + method);
 }
 
-const form: FormData = { ...EMPTY, fio: "Иванов Иван", phone: "+996 555 123 456", email: "ivan@example.com", year: "2015", faculty: "Социо-гуманитарный институт", specialty: "Юриспруденция", org: "ООО <Пример>", record: "Нет", consentRecord: true, consent: true };
+const form: FormData = { ...EMPTY, fio: "Иванов Иван", phone: "555 123 456", email: "ivan@example.com", year: "2015", faculty: "Социо-гуманитарный институт", specialty: "Юриспруденция", org: "ООО <Пример>", position: "Юрист", consent: true };
 const rowsOf = async (buf: Buffer) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf as never); return (wb.worksheets[0].getSheetValues().filter(Boolean) as unknown[][]).map((r) => r.slice(1)); };
 
 describe("telegram bot backend", () => {
@@ -37,7 +37,7 @@ describe("telegram bot backend", () => {
 
   it("stores applications in the pinned base, notifies with a per-person Excel, /excel returns all", async () => {
     await addApplication(form, 1);
-    await Promise.all([addApplication({ ...form, fio: "Петрова Анна", record: "Да" }, 3), addApplication({ ...form, fio: "Сидоров Пётр" }, 5)]);
+    await Promise.all([addApplication({ ...form, fio: "Петрова Анна", country: "KZ" }, 3), addApplication({ ...form, fio: "Сидоров Пётр" }, 5)]);
 
     const base = JSON.parse(files[msgs.find((m) => m.id === pinned)!.doc!.file_id].toString());
     expect(base.map((a: { id: number }) => a.id)).toEqual([1, 2, 3]); // concurrent submissions are not lost
@@ -46,8 +46,9 @@ describe("telegram bot backend", () => {
 
     const person = msgs.find((m) => m.doc?.file_name.startsWith("Заявка_1_"))!;
     const rows = await rowsOf(files[person.doc!.file_id]);
-    expect(rows[0]).toContain("Судимость (со слов заявителя)");
+    expect(rows[0]).toContain("Должность");
     expect(rows[1]).toContain("Иванов Иван");
+    expect(rows[1]).toContain("+996 555 123 456");
 
     await handleUpdate({ message: { chat: { id: Number(CHAT) }, text: "/excel" } });
     const all = msgs.at(-1)!;

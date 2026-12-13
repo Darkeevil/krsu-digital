@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { EMPTY, FACULTIES, OTHER, RECORD, TUNDUK_URL, YEARS, formatPhone, validate, type Errors, type Field, type FormData } from "@/lib/alumniForm";
+import { ABOUT_PRESETS, COUNTRIES, EMPTY, FACULTIES, OTHER, YEARS, formatPhone, validate, type Errors, type Field, type FormData } from "@/lib/alumniForm";
 
 /** Form state for one variant; `submit` posts to /api/apply, which forwards to the Telegram bot. */
 export function useAlumniForm(variant: number) {
@@ -16,7 +16,7 @@ export function useAlumniForm(variant: number) {
     setD((p) => {
       const n = { ...p, [k]: v };
       if (k === "faculty") { n.specialty = ""; n.specialtyOther = ""; }
-      if (k === "phone") n.phone = formatPhone(String(v));
+      if (k === "phone" || k === "country") n.phone = formatPhone(n.phone, n.country);
       return n;
     });
   const blur = (k: Field) => setTouched((t) => ({ ...t, [k]: true }));
@@ -46,9 +46,9 @@ export type FormApi = ReturnType<typeof useAlumniForm>;
 export type Skin = { label: string; control: string; error: string; hint?: string; check?: string };
 
 const LABELS: Record<Field, string> = {
-  fio: "Фамилия, имя, отчество", phone: "Номер телефона", email: "Электронная почта",
+  fio: "Фамилия, имя, отчество", country: "Код страны", phone: "Номер телефона", email: "Электронная почта",
   year: "Год выпуска", faculty: "Факультет / институт", specialty: "Специальность / направление", specialtyOther: "Факультет и специальность",
-  org: "Организация, в которой вы работаете", about: "Дополнительная информация", record: "Имеется ли у вас судимость?", consentRecord: "", consent: "",
+  org: "Место работы (организация)", position: "Должность", about: "Дополнительная информация", consent: "",
 };
 
 /** Renders the given fields with a variant's skin. `scope` keeps ids unique per variant. */
@@ -56,7 +56,7 @@ export function Fields({ f, fields, skin, scope, cols = 1 }: { f: FormApi; field
   const { d } = f;
   const free = d.faculty === OTHER || d.specialty === OTHER;
   const visible = fields.filter((k) => (k === "specialty" ? d.faculty !== OTHER : k === "specialtyOther" ? free : true));
-  const wide: Field[] = ["fio", "specialty", "specialtyOther", "org", "about", "record", "consentRecord", "consent"];
+  const wide: Field[] = ["fio", "phone", "email", "specialty", "specialtyOther", "about", "consent"];
   return (
     <div className={cols === 2 ? "grid gap-x-6 gap-y-5 sm:grid-cols-2" : "grid gap-5"}>
       {visible.map((k) => {
@@ -73,41 +73,52 @@ export function Fields({ f, fields, skin, scope, cols = 1 }: { f: FormApi; field
             </select>
           );
         } else if (k === "about") {
-          control = <textarea {...common} rows={3} value={d.about} onChange={(e) => f.set("about", e.target.value)} placeholder="Расскажите о себе, если хотите: должность, опыт, чем готовы помочь студентам" className={`${skin.control} resize-y`} />;
-        } else if (k === "record") {
-          return (
-            <fieldset key={k} className={cols === 2 ? "sm:col-span-2" : ""} aria-describedby={err ? errId : undefined}>
-              <legend className={skin.label}>{LABELS.record}<span aria-hidden className="text-krsu-blue"> *</span></legend>
-              <div className="flex flex-wrap gap-2.5">
-                {RECORD.map((v) => (
-                  <label key={v} className={`flex h-11 min-w-24 cursor-pointer items-center justify-center gap-2 rounded-full border-2 px-5 text-base font-semibold transition has-[:checked]:border-krsu-blue has-[:checked]:bg-krsu-blue has-[:checked]:text-white has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-krsu-blue ${err ? "border-red-600" : "border-black/15"}`}>
-                    <input type="radio" name={id} value={v} checked={d.record === v} onChange={() => { f.set("record", v); f.blur("record"); }} className="sr-only" id={v === RECORD[0] ? id : undefined} />{v}
-                  </label>
-                ))}
+          // a tap adds the phrase as a sentence, a second tap removes it
+          const add = (t: string) => {
+            const parts = d.about.split(/[.;]\s*/).map((p) => p.trim()).filter(Boolean);
+            f.set("about", (parts.includes(t) ? parts.filter((p) => p !== t) : [...parts, t]).join(". "));
+          };
+          control = (
+            <>
+              <div className="mb-2.5 flex flex-wrap gap-2" role="group" aria-label="Готовые варианты текста">
+                {ABOUT_PRESETS.map((t) => {
+                  const on = d.about.includes(t);
+                  return (
+                    <button key={t} type="button" aria-pressed={on} onClick={() => add(t)}
+                      className={`rounded-full border px-3.5 py-1.5 text-left text-sm font-medium transition ${on ? "border-krsu-blue bg-krsu-blue/10 text-krsu-blue" : "border-black/15 bg-white text-ink hover:border-krsu-blue hover:text-krsu-blue"}`}>
+                      {on ? "✓ " : "+ "}{t}
+                    </button>
+                  );
+                })}
               </div>
-              {err && <p id={errId} className={skin.error}>{err}</p>}
-              <p className="mt-3 text-sm leading-snug text-ink/70">
-                Справку о несудимости можно получить онлайн на госпортале «Түндүк»: войдите в личный кабинет и оформите заявку МВД.
-              </p>
-              <a href={TUNDUK_URL} target="_blank" rel="noreferrer" className="mt-2.5 inline-flex h-11 items-center gap-2 rounded-full bg-[#00a19a] px-5 text-sm font-bold text-white transition hover:bg-[#008a84]">
-                Получить справку в «Түндүк» <span aria-hidden>↗</span>
-              </a>
-            </fieldset>
+              <textarea {...common} rows={3} value={d.about} onChange={(e) => f.set("about", e.target.value)} placeholder="Выберите вариант выше или напишите своими словами" className={`${skin.control} resize-y`} />
+            </>
           );
-        } else if (k === "consent" || k === "consentRecord") {
+        } else if (k === "phone") {
+          const c = COUNTRIES.find((x) => x[0] === d.country) ?? COUNTRIES[0];
+          control = (
+            <div className="flex gap-2">
+              <div className="relative w-[7.25rem] shrink-0">
+                <select id={`${id}-country`} aria-label={LABELS.country} autoComplete="off" value={d.country} onChange={(e) => f.set("country", e.target.value)} className={`${skin.control} select-chevron pr-8 text-transparent!`}>
+                  {COUNTRIES.map((x) => <option key={x[0]} value={x[0]} className="text-black">{x[1]} {x[2]} {x[3]}</option>)}
+                </select>
+                <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center gap-1.5 text-base text-black"><span>{c[1]}</span>{c[3]}</span>
+              </div>
+              <input {...common} type="tel" autoComplete="tel-national" inputMode="tel" placeholder={d.country === "KG" ? "555 123 456" : "Номер без кода страны"} required value={d.phone} onChange={(e) => f.set("phone", e.target.value)} className={skin.control} />
+            </div>
+          );
+        } else if (k === "consent") {
           return (
             <div key={k} className={cols === 2 ? "sm:col-span-2" : ""}>
               <label className={`flex cursor-pointer items-start gap-3 text-sm leading-snug ${skin.check ?? ""}`}>
                 <input {...common} type="checkbox" checked={d[k]} onChange={(e) => { f.set(k, e.target.checked); f.blur(k); }} className="mt-0.5 size-5 shrink-0 accent-krsu-blue" />
-                {k === "consent"
-                  ? <span>Я согласен(на) на обработку моих персональных данных Ассоциацией выпускников КРСУ и подтверждаю, что ознакомлен(а) с <a href="https://www.krsu.kg/" target="_blank" rel="noreferrer" className="underline underline-offset-2">политикой конфиденциальности</a></span>
-                  : <span>Я согласен(на) на обработку сведений о наличии или отсутствии у меня судимости Ассоциацией выпускников КРСУ</span>}
+                <span>Я согласен(на) на обработку моих персональных данных Ассоциацией выпускников КРСУ и подтверждаю, что ознакомлен(а) с <a href="https://www.krsu.kg/" target="_blank" rel="noreferrer" className="underline underline-offset-2">политикой конфиденциальности</a></span>
               </label>
               {err && <p id={errId} className={skin.error}>{err}</p>}
             </div>
           );
         } else {
-          const t = { fio: ["text", "name", "Иванов Иван Иванович", "text"], phone: ["tel", "tel", "+996 555 123 456", "tel"], email: ["email", "email", "name@example.com", "email"], specialtyOther: ["text", "off", "Например: Юридический факультет, юриспруденция", "text"], org: ["text", "organization", "Название организации или текущий статус", "text"] }[k as "fio"];
+          const t = { fio: ["text", "name", "Иванов Иван Иванович", "text"], email: ["email", "email", "name@example.com", "email"], specialtyOther: ["text", "off", "Например: Юридический факультет, юриспруденция", "text"], org: ["text", "organization", "Например: ОсОО «Компания», Минздрав КР", "text"], position: ["text", "organization-title", "Например: главный бухгалтер, ведущий инженер", "text"] }[k as "fio"];
           control = <input {...common} type={t[0]} autoComplete={t[1]} placeholder={t[2]} inputMode={t[3] as "text"} required value={String(d[k])} onChange={(e) => f.set(k, e.target.value)} className={skin.control} />;
         }
         return (
