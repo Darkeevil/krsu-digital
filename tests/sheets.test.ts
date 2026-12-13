@@ -52,7 +52,7 @@ describe("google sheet", () => {
     const head = gs.grid[0] as string[];
     expect(head[0]).toBe("№");
     expect(head.slice(-3)).toEqual(["Вступление", "Не найден в базе", "Письмо заявителю"]);
-    expect(gs.grid[1][head.indexOf("Телефон")]).toBe("+996 555 123 456");
+    expect(gs.grid[1][head.indexOf("Телефон")]).toBe("'+996 555 123 456"); // apostrophe: stored as text, not a formula
     expect(gs.grid[1][head.indexOf("Должность")]).toBe("Юрист");
 
     const admin = gs.mails[0] as { to: string; subject: string; htmlBody: string; attachments: { b: Buffer; name: string }[] };
@@ -74,7 +74,10 @@ describe("google sheet", () => {
     expect(out[0].htmlBody).toContain("Здравствуйте, Иван!");
     expect(out[1].htmlBody).toMatch(/диплома/);
     expect(out[1].replyTo).toBe("admin@example.com");
-    expect(String(gs.grid[1][head.indexOf("Письмо заявителю")])).toMatch(/^Принят: письмо отправлено/);
+    const status = String(gs.grid[1][head.indexOf("Письмо заявителю")]).split("\n");
+    expect(status[0]).toMatch(/^Администратору \(admin@example.com\): письмо отправлено/);
+    expect(status[1]).toMatch(/^Принят \(ivan@example.com\): письмо отправлено/);
+    expect(status.length).toBe(2);
   });
 
   it("a script error becomes a failed submission", async () => {

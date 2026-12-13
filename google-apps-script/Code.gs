@@ -39,12 +39,16 @@ function doPost(e) {
     });
     const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => Number(r[0]) || 0) : [];
     const id = Math.max(0, ...ids) + 1;
-    sh.appendRow(head.map((h) => (h === "№" ? id : h === APPROVE || h === NOT_FOUND ? false : p.fields[h] ?? "")));
+    // "'" keeps "+996 …" as text and stops anything typed as a formula ("=…") from running
+    const text = (v) => (/^[=+\-@]/.test(String(v)) ? "'" + v : v);
+    sh.appendRow(head.map((h) => (h === "№" ? id : h === APPROVE || h === NOT_FOUND ? false : text(p.fields[h] ?? ""))));
     const r = sh.getLastRow();
     [APPROVE, NOT_FOUND].forEach((h) => sh.getRange(r, head.indexOf(h) + 1).insertCheckboxes());
+    const note = (t) => sh.getRange(r, head.indexOf(STATUS) + 1).setValue(`Администратору (${adminEmail_() || "адрес не задан"}): ${t} ${now_()}`);
 
     const admin = adminEmail_();
-    if (admin) {
+    if (!admin) note("ADMIN_EMAIL не задан в Render, письмо не отправлено");
+    else {
       try { // the row is saved; a mail error must not make the site resend it
         const rows = Object.keys(p.fields).map((k) => `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top">${esc_(k)}</td><td style="padding:4px 0">${esc_(p.fields[k]) || "—"}</td></tr>`).join("");
         MailApp.sendEmail({
@@ -54,7 +58,8 @@ function doPost(e) {
             `<p style="color:#666">Excel-файл — во вложении. Все заявки: <a href="${SpreadsheetApp.getActive().getUrl()}">таблица</a>.</p>`,
           attachments: [Utilities.newBlob(Utilities.base64Decode(p.xlsx), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", p.fileName)],
         });
-      } catch (err) { console.error("admin mail: " + err); }
+        note("письмо отправлено");
+      } catch (err) { note("ошибка отправки: " + err); }
     }
     return json_({ ok: true, id });
   } catch (err) {
@@ -70,13 +75,12 @@ function onTick(e) {
   if (sh.getName() !== SHEET || e.range.getRow() < 2 || e.range.getNumRows() !== 1 || e.range.getNumColumns() !== 1) return;
   const head = header_(sh), col = head[e.range.getColumn() - 1];
   if ((col !== APPROVE && col !== NOT_FOUND) || e.range.getValue() !== true) return;
-  const row = e.range.getRow(), get = (h) => (head.indexOf(h) < 0 ? "" : String(sh.getRange(row, head.indexOf(h) + 1).getValue()).trim());
+  const row = e.range.getRow(); const get = (h) => (head.indexOf(h) < 0 ? "" : String(sh.getRange(row, head.indexOf(h) + 1).getValue()).trim());
   const status = sh.getRange(row, head.indexOf(STATUS) + 1), done = String(status.getValue());
-  const kind = col === APPROVE ? "Принят" : "Не найден";
-  if (done.indexOf(kind + ":") >= 0) return; // this letter was already sent
-  const note = (t) => status.setValue([done, `${kind}: ${t} ${Utilities.formatDate(new Date(), "Asia/Bishkek", "dd.MM.yyyy HH:mm")}`].filter(Boolean).join("\n"));
+  const kind = col === APPROVE ? "Принят" : "Не найден", to = get("Email");
+  if (done.split("\n").some((l) => l.indexOf(kind + " (") === 0 && l.indexOf("): письмо отправлено") > 0)) return; // already sent
+  const note = (t) => status.setValue([done, `${kind} (${to}): ${t} ${now_()}`].filter(Boolean).join("\n"));
 
-  const to = get("Email");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return note("нет корректного email, письмо не отправлено");
   const name = esc_(get("ФИО").split(/\s+/)[1] || get("ФИО"));
   const sign = `<p>С уважением,<br>${FROM_NAME}</p>`;
@@ -90,11 +94,14 @@ function onTick(e) {
       `<p>Пожалуйста, ответьте на это письмо: укажите ФИО (и прежнюю фамилию, если она менялась), год выпуска, факультет и специальность и приложите скан или фото диплома КРСУ.</p>${sign}`,
   };
   const admin = adminEmail_();
-  MailApp.sendEmail(Object.assign({ to, name: FROM_NAME }, admin ? { replyTo: admin } : {}, mail));
-  note("письмо отправлено");
+  try {
+    MailApp.sendEmail(Object.assign({ to, name: FROM_NAME }, admin ? { replyTo: admin } : {}, mail));
+    note("письмо отправлено");
+  } catch (err) { note("ошибка отправки: " + err); }
 }
 
 function header_(sh) { return sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String); }
+function now_() { return Utilities.formatDate(new Date(), "Asia/Bishkek", "dd.MM.yyyy HH:mm"); }
 function adminEmail_() { return PropertiesService.getScriptProperties().getProperty("ADMIN_EMAIL") || ""; }
 function esc_(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
